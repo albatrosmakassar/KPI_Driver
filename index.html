@@ -1111,11 +1111,25 @@
         if(bridgeReady)send();else bridgeWaiters.push(send);
       });
     }
-    window.addEventListener('message',function(ev){
-      if(ev.source!==document.getElementById('kpiBridgeFrame')?.contentWindow||!ev.data)return;
-      if(ev.data.type==='KPI_DRIVER_BRIDGE_READY'){bridgeReady=true;const q=bridgeWaiters.splice(0);q.forEach(fn=>fn());return;}
-      if(ev.data.type==='KPI_DRIVER_RESPONSE'){const p=bridgeRequests.get(ev.data.requestId);if(!p)return;clearTimeout(p.timer);bridgeRequests.delete(ev.data.requestId);p.resolve(ev.data.data);}
-    });
+    window.addEventListener('message', function(ev) {
+  if (!ev.data) return;
+
+  if (ev.data.type === 'KPI_DRIVER_BRIDGE_READY') {
+    bridgeReady = true;
+    const q = bridgeWaiters.splice(0);
+    q.forEach(fn => fn());
+    return;
+  }
+
+  if (ev.data.type === 'KPI_DRIVER_RESPONSE') {
+    const p = bridgeRequests.get(ev.data.requestId);
+    if (!p) return;
+
+    clearTimeout(p.timer);
+    bridgeRequests.delete(ev.data.requestId);
+    p.resolve(ev.data.data);
+  }
+});
     function applyServerData(data) {
       if(!data || data.status!=='ok')throw new Error(data?.message||'Respons server tidak valid.');
       if(Array.isArray(data.trips))allTrips=data.trips.map(normalizeTripRecord).filter(Boolean);
