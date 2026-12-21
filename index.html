@@ -1005,7 +1005,7 @@
 
     function loadFromStorage() {
       try {
-        currentWebAppUrl = localStorage.getItem(STORAGE_KEYS.WEBAPP_URL) || "https://script.google.com/macros/s/AKfycbx0Qtwl13fdKyPdMcLn3XxK6kE4GsqrxAPW2RZkR79Iap0Tf4s40hzveHowjN2SyaU/exec";
+        currentWebAppUrl = localStorage.getItem(STORAGE_KEYS.WEBAPP_URL) || "https://script.google.com/macros/s/AKfycby4pgIBH_F8zQugYfdOoMMFz7Zoe38NoMCmnhgK0Wp_5DZN6YMwgOi94jCkyeh0Vm35vA/exec";
         isLiveConnected = false;
         const tripsCache = localStorage.getItem(STORAGE_KEYS.TRIPS_CACHE);
         if (tripsCache) allTrips = (JSON.parse(tripsCache) || []).map(normalizeTripRecord).filter(Boolean);
@@ -1061,77 +1061,195 @@
       initializeGoogleSignIn(); loadBridgeFrame(); setLoginMessage('Konfigurasi tersimpan. Silakan masuk dengan Google.');
     }
     function loadBridgeFrame() {
-      if(!currentWebAppUrl)return; const frame=document.getElementById('kpiBridgeFrame');
-      const wanted=currentWebAppUrl+'?action=bridge';
-      if(frame && frame.src!==wanted){bridgeReady=false;frame.src=wanted;}
+      if (!currentWebAppUrl) return;
+      const frame = document.getElementById('kpiBridgeFrame');
+      if (!frame) return;
+
+      const bridgeUrl = new URL(currentWebAppUrl);
+      bridgeUrl.searchParams.set('action', 'bridge');
+      const wanted = bridgeUrl.toString();
+
+      if (frame.src !== wanted) {
+        bridgeReady = false;
+        bridgeWaiters.splice(0).forEach(fn => {
+          // Requests remain queued and will be sent after the new bridge announces READY.
+          bridgeWaiters.push(fn);
+        });
+        frame.src = wanted;
+      }
     }
+
     function initializeGoogleSignIn() {
-      const client=localStorage.getItem(STORAGE_KEYS.OAUTH_CLIENT_ID)||'';
-      if(!client || !window.google || !google.accounts || !google.accounts.id)return false;
-      // Jangan panggil initialize() lagi jika instance dengan Client ID yang sama sudah aktif.
+      const client = localStorage.getItem(STORAGE_KEYS.OAUTH_CLIENT_ID) || '';
+      if (!client || !window.google || !google.accounts || !google.accounts.id) return false;
+
+      // GIS initialize hanya satu kali untuk satu Client ID selama halaman aktif.
       if (initializedOAuthClientId) {
         if (initializedOAuthClientId === client) return true;
         setLoginMessage('Client ID berubah. Muat ulang halaman untuk menerapkan konfigurasi Google yang baru.', true);
         return false;
       }
-      google.accounts.id.initialize({client_id:client,callback:handleGoogleCredential,auto_select:false,cancel_on_tap_outside:true});
+
+      google.accounts.id.initialize({
+        client_id: client,
+        callback: handleGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true
+      });
       initializedOAuthClientId = client;
-      const holder=document.getElementById('googleSignInButton');if(holder){holder.innerHTML='';google.accounts.id.renderButton(holder,{theme:'outline',size:'large',shape:'pill',text:'signin_with',width:280,locale:'id'});}
+
+      const holder = document.getElementById('googleSignInButton');
+      if (holder) {
+        holder.innerHTML = '';
+        google.accounts.id.renderButton(holder, {
+          theme: 'outline', size: 'large', shape: 'pill',
+          text: 'signin_with', width: 280, locale: 'id'
+        });
+      }
       return true;
     }
+
     async function handleGoogleCredential(response) {
       try {
-        if(!response || !response.credential)throw new Error('Google tidak mengirim ID Token.');
-        googleIdToken=response.credential;setLoginMessage('Memverifikasi akun Google...');
-        const result=await bridgeRequest({action:'auth_login',id_token:googleIdToken});
-        if(!result || result.status!=='ok')throw new Error(result?.message||'Login ditolak.');
-        currentUser=result.user||null;
-        const data=await bridgeRequest({action:'read_all',id_token:googleIdToken});applyServerData(data);
-        isLiveConnected=true;document.getElementById('loginGate').classList.add('hidden');
-        applyRoleAccess();populateAllDropdowns();renderAll();renderConnPanel();
-        showToast('Login berhasil: '+(currentUser?.name||currentUser?.email||'Pengguna'), 'success');
-      } catch(err) { googleIdToken='';currentUser=null;setLoginMessage(err.message||String(err),true); }
+        if (!response || !response.credential) {
+          throw new Error('Google tidak mengirim ID Token.');
+        }
+
+        googleIdToken = response.credential;
+        setLoginMessage('Memverifikasi akun Google...');
+
+        const result = await bridgeRequest({
+          action: 'auth_login',
+          id_token: googleIdToken
+        });
+
+        if (!result || result.status !== 'ok') {
+          throw new Error(result?.message || 'Login ditolak.');
+        }
+
+        currentUser = result.user || null;
+
+        const data = await bridgeRequest({
+          action: 'read_all',
+          id_token: googleIdToken
+        });
+        applyServerData(data);
+
+        isLiveConnected = true;
+        document.getElementById('loginGate')?.classList.add('hidden');
+        applyRoleAccess();
+        populateAllDropdowns();
+        renderAll();
+        renderConnPanel();
+
+        showToast('Login berhasil: ' + (currentUser?.name || currentUser?.email || 'Pengguna'), 'success');
+      } catch (err) {
+        googleIdToken = '';
+        currentUser = null;
+        isLiveConnected = false;
+        setLoginMessage(err && err.message ? err.message : String(err), true);
+      }
     }
+
     function applyRoleAccess() {
-      const driver=currentUser?.role==='SUPIR';const tab=document.getElementById('tabBtn-trip');
-      if(tab)tab.classList.toggle('hidden',driver);
-      const title=document.getElementById('globalConnBadge');
-      if(title && currentUser)title.title=(currentUser.name||currentUser.email)+' · '+currentUser.role;
-      if(driver && currentMainTab==='trip')switchMainTab('dashboard');
+      const driver = currentUser?.role === 'SUPIR';
+      const tab = document.getElementById('tabBtn-trip');
+      if (tab) tab.classList.toggle('hidden', driver);
+
+      const title = document.getElementById('globalConnBadge');
+      if (title && currentUser) {
+        title.title = (currentUser.name || currentUser.email) + ' · ' + currentUser.role;
+      }
+      if (driver && currentMainTab === 'trip') switchMainTab('dashboard');
     }
-    function logoutKpi() {googleIdToken='';currentUser=null;isLiveConnected=false;document.getElementById('loginGate').classList.remove('hidden');setLoginMessage('Anda sudah keluar. Silakan masuk kembali.');}
-    function bridgeRequest(payload, timeoutMs=30000) {
-      return new Promise((resolve,reject)=>{
-        if(!currentWebAppUrl){reject(new Error('URL Apps Script belum diatur.'));return;}
-        const frame=document.getElementById('kpiBridgeFrame');if(!frame){reject(new Error('Frame penghubung tidak ditemukan.'));return;}
-        loadBridgeFrame();const id='req_'+Date.now()+'_'+Math.random().toString(36).slice(2);
-        const timer=setTimeout(()=>{bridgeRequests.delete(id);reject(new Error('Waktu tunggu jembatan Apps Script habis. Periksa deployment /action=bridge.'));},timeoutMs);
-        bridgeRequests.set(id,{resolve,reject,timer});
-        const send=()=>{try{frame.contentWindow.postMessage({type:'KPI_DRIVER_REQUEST',requestId:id,payload:payload},'*');}catch(e){clearTimeout(timer);bridgeRequests.delete(id);reject(e);}};
-        if(bridgeReady)send();else bridgeWaiters.push(send);
+
+    function logoutKpi() {
+      googleIdToken = '';
+      currentUser = null;
+      isLiveConnected = false;
+      document.getElementById('loginGate')?.classList.remove('hidden');
+      setLoginMessage('Anda sudah keluar. Silakan masuk kembali.');
+    }
+
+    function bridgeRequest(payload, timeoutMs = 30000) {
+      return new Promise((resolve, reject) => {
+        if (!currentWebAppUrl) {
+          reject(new Error('URL Apps Script belum diatur.'));
+          return;
+        }
+
+        const frame = document.getElementById('kpiBridgeFrame');
+        if (!frame || !frame.contentWindow) {
+          reject(new Error('Frame penghubung tidak ditemukan.'));
+          return;
+        }
+
+        loadBridgeFrame();
+
+        const id = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+        const timer = setTimeout(() => {
+          bridgeRequests.delete(id);
+          reject(new Error('Bridge tidak merespons. Periksa deployment Apps Script dan izin akses Web App.'));
+        }, timeoutMs);
+
+        bridgeRequests.set(id, { resolve, reject, timer });
+
+        const send = () => {
+          try {
+            // Target origin '*' diperlukan karena URL /exec dialihkan Google ke host googleusercontent dinamis.
+            // Backend memvalidasi origin GitHub dan frontend memvalidasi source iframe.
+            frame.contentWindow.postMessage({
+              type: 'KPI_DRIVER_REQUEST',
+              requestId: id,
+              payload: payload
+            }, '*');
+          } catch (err) {
+            clearTimeout(timer);
+            bridgeRequests.delete(id);
+            reject(err);
+          }
+        };
+
+        if (bridgeReady) send();
+        else bridgeWaiters.push(send);
       });
     }
+
     window.addEventListener('message', function(ev) {
-  if (!ev.data) return;
+      const frame = document.getElementById('kpiBridgeFrame');
+      if (!frame || ev.source !== frame.contentWindow || !ev.data) return;
 
-  if (ev.data.type === 'KPI_DRIVER_BRIDGE_READY') {
-    bridgeReady = true;
-    const q = bridgeWaiters.splice(0);
-    q.forEach(fn => fn());
-    return;
-  }
+      // HTML Service dapat berjalan pada subdomain googleusercontent.com yang berubah-ubah.
+      let validBridgeOrigin = false;
+      try {
+        const host = new URL(ev.origin).hostname;
+        validBridgeOrigin =
+          ev.origin === 'https://script.google.com' ||
+          host === 'googleusercontent.com' ||
+          host.endsWith('.googleusercontent.com');
+      } catch (ignore) {}
 
-  if (ev.data.type === 'KPI_DRIVER_RESPONSE') {
-    const p = bridgeRequests.get(ev.data.requestId);
-    if (!p) return;
+      if (!validBridgeOrigin) return;
 
-    clearTimeout(p.timer);
-    bridgeRequests.delete(ev.data.requestId);
-    p.resolve(ev.data.data);
-  }
-});
+      if (ev.data.type === 'KPI_DRIVER_BRIDGE_READY') {
+        bridgeReady = true;
+        const pending = bridgeWaiters.splice(0);
+        pending.forEach(fn => fn());
+        return;
+      }
+
+      if (ev.data.type === 'KPI_DRIVER_RESPONSE') {
+        const pending = bridgeRequests.get(ev.data.requestId);
+        if (!pending) return;
+
+        clearTimeout(pending.timer);
+        bridgeRequests.delete(ev.data.requestId);
+        pending.resolve(ev.data.data);
+      }
+    });
+
     function applyServerData(data) {
-      if(!data || data.status!=='ok')throw new Error(data?.message||'Respons server tidak valid.');
+      if (!data || data.status !== 'ok') throw new Error(data?.message||'Respons server tidak valid.');
       if(Array.isArray(data.trips))allTrips=data.trips.map(normalizeTripRecord).filter(Boolean);
       if(Array.isArray(data.logs))allLocationLogs=data.logs.map(normalizeLogRecord).filter(Boolean);
       if(Array.isArray(data.drivers))MASTER_DRIVERS=data.drivers.map(normalizeDriverRecord).filter(Boolean);
