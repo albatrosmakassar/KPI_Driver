@@ -1071,10 +1071,7 @@
 
       if (frame.src !== wanted) {
         bridgeReady = false;
-        bridgeWaiters.splice(0).forEach(fn => {
-          // Requests remain queued and will be sent after the new bridge announces READY.
-          bridgeWaiters.push(fn);
-        });
+        // Jangan mengubah antrean request; kirim setelah Bridge mengumumkan READY.
         frame.src = wanted;
       }
     }
@@ -1217,8 +1214,10 @@
 
     window.addEventListener('message', function(ev) {
       const frame = document.getElementById('kpiBridgeFrame');
-      if (!frame || ev.source !== frame.contentWindow || !ev.data) return;
+      if (!frame || !ev.data) return;
 
+      // HTML Service dapat memakai frame sandbox/perantara. Karena itu ev.source
+      // tidak selalu sama dengan frame.contentWindow; validasi origin dilakukan di bawah.
       // HTML Service dapat berjalan pada subdomain googleusercontent.com yang berubah-ubah.
       let validBridgeOrigin = false;
       try {
