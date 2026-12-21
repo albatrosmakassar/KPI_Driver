@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistem Terpadu Operasional Armada, Ceklis WAG & KPI Supir</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,6 +63,19 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+  <section id="loginGate" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/95 p-4">
+    <div class="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl space-y-5">
+      <div class="text-center space-y-2"><div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-950 text-white text-2xl font-black">A</div><h1 class="text-2xl font-black text-slate-900">KPI Driver Albatros</h1><p class="text-sm text-slate-500">Masuk menggunakan akun Google yang sudah terdaftar di Master_Pengguna.</p></div>
+      <div class="space-y-2"><label class="block text-xs font-bold text-slate-700" for="loginWebAppUrl">Apps Script Web App URL</label><input id="loginWebAppUrl" type="url" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm" placeholder="https://script.google.com/macros/s/.../exec"></div>
+      <div class="space-y-2"><label class="block text-xs font-bold text-slate-700" for="oauthClientIdInput">Google OAuth Client ID</label><input id="oauthClientIdInput" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm" placeholder="xxxxx.apps.googleusercontent.com" autocomplete="off"></div>
+      <button type="button" onclick="saveLoginSettings()" class="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800">Simpan Konfigurasi</button>
+      <div id="googleSignInButton" class="flex justify-center min-h-10"></div>
+      <p id="loginMessage" class="text-center text-xs text-slate-500">Masukkan URL deployment dan Client ID, lalu simpan konfigurasi.</p>
+      <p class="text-center text-[11px] text-slate-400">Akses diberikan sesuai role akun pada Master_Pengguna.</p>
+    </div>
+  </section>
+  <iframe id="kpiBridgeFrame" title="KPI Driver secure bridge" class="hidden" aria-hidden="true"></iframe>
+
   <div id="toastContainer" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <button id="floatingExitScreenshotBtn" type="button" onclick="toggleCleanScreenshotMode(false)"
@@ -106,6 +120,7 @@
             <svg id="globalRefreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
             Refresh Live
           </button>
+          <button type="button" onclick="logoutKpi()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 text-xs font-semibold border border-rose-400/30 transition">Keluar</button>
         </div>
       </div>
 
@@ -695,12 +710,12 @@
       <div class="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 class="text-lg sm:text-xl font-bold text-slate-900">Pengaturan Koneksi Google Sheet (2 Arah: Baca + Tulis)</h2>
-          <p class="text-sm text-slate-500">Satu URL Web App untuk menghubungkan <strong>Dashboard KPI</strong>, <strong>Ceklis WAG</strong>, dan seluruh <strong>Form Input</strong>.</p>
+          <p class="text-sm text-slate-500">Satu URL Web App untuk menghubungkan Dashboard, Ceklis WAG, dan formulir dengan login Google.</p>
         </div>
         <span id="connPanelStatusPill" class="self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 text-amber-800">Status: Mode Snapshot Lokal</span>
       </div>
       <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-3">
-        <div class="mb-2"><label for="apiKeyInput" class="block text-xs font-bold text-slate-700 mb-1">API Key (opsional, sesuai Apps Script):</label><input type="password" id="apiKeyInput" placeholder="Kosongkan jika tidak dipakai" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium focus:border-blue-500 outline-none" /></div>
+        <p class="text-xs text-slate-600">Koneksi menggunakan Google ID Token melalui jembatan aman Apps Script. API Key tidak digunakan.</p>
         <div class="flex flex-col sm:flex-row gap-2.5">
           <input type="url" id="webAppUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-medium focus:border-blue-500 outline-none" />
           <button type="button" onclick="saveAndSyncWebAppUrl()" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">Simpan & Sinkronkan Data</button>
@@ -711,7 +726,7 @@
       </div>
       <div class="space-y-2">
         <div class="flex items-center justify-between">
-          <span class="text-sm font-bold text-slate-800">Kode Lengkap Google Apps Script (<code class="text-xs">doGet</code> + <code class="text-xs">doPost</code>):</span>
+          <span class="text-sm font-bold text-slate-800">Status integrasi autentikasi Google:</span>
           <button type="button" onclick="copyAppsScriptCode()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">Salin Kode Apps Script</button>
         </div>
         <pre id="appsScriptCodeBlock" class="bg-slate-900 text-emerald-300 p-4 rounded-xl text-xs overflow-x-auto leading-relaxed font-mono max-h-[360px]"></pre>
@@ -782,7 +797,7 @@
   <script>
     const STORAGE_KEYS = {
       WEBAPP_URL: "armada_v26_webapp_url",
-      API_KEY: "armada_v26_api_key",
+      OAUTH_CLIENT_ID: "kpi_driver_oauth_client_id",
       TRIPS_CACHE: "armada_v26_trips_cache",
       LOGS_CACHE: "armada_v26_logs_cache",
       DRIVERS_CACHE: "armada_v26_drivers_cache",
@@ -886,7 +901,11 @@
     let currentUpdateTrip = null;
     let currentLokasiTrip = null;
     let currentWebAppUrl = '';
-    let currentApiKey = '';
+    let googleIdToken = '';
+    let currentUser = null;
+    let bridgeReady = false;
+    let bridgeWaiters = [];
+    let bridgeRequests = new Map();
     let syncing = false;
     let currentSummaryPO = null;
 
@@ -984,9 +1003,8 @@
 
     function loadFromStorage() {
       try {
-        currentWebAppUrl = localStorage.getItem(STORAGE_KEYS.WEBAPP_URL) || "";
-        currentApiKey = localStorage.getItem(STORAGE_KEYS.API_KEY) || "";
-        isLiveConnected = !!currentWebAppUrl;
+        currentWebAppUrl = localStorage.getItem(STORAGE_KEYS.WEBAPP_URL) || "https://script.google.com/macros/s/AKfycbx0Qtwl13fdKyPdMcLn3XxK6kE4GsqrxAPW2RZkR79Iap0Tf4s40hzveHowjN2SyaU/exec";
+        isLiveConnected = false;
         const tripsCache = localStorage.getItem(STORAGE_KEYS.TRIPS_CACHE);
         if (tripsCache) allTrips = (JSON.parse(tripsCache) || []).map(normalizeTripRecord).filter(Boolean);
         else allTrips = INITIAL_TRIPS.map(t => normalizeTripRecord(t)).filter(Boolean);
@@ -1030,56 +1048,88 @@
       else { btn.disabled = false; if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml; }
     }
 
-    function jsonpRequest(url, params, timeoutMs=15000) {
-      return new Promise((resolve, reject) => {
-        const cbName = 'jsonp_cb_' + Math.random().toString(36).slice(2); let script;
-        const tid = setTimeout(() => { cleanup(); reject(new Error('Timeout koneksi ke Apps Script')); }, timeoutMs);
-        function cleanup() { clearTimeout(tid); if (window[cbName]) try { delete window[cbName]; } catch(e) { window[cbName] = undefined; } if (script && script.parentNode) script.parentNode.removeChild(script); }
-        window[cbName] = (data) => { cleanup(); resolve(data); };
-        script = document.createElement('script');
-        const qs = new URLSearchParams({ ...params, callback: cbName }).toString();
-        script.src = url + (url.includes('?') ? '&' : '?') + qs;
-        script.onerror = () => { cleanup(); reject(new Error('Gagal memuat Apps Script (JSONP)')); };
-        document.body.appendChild(script);
+    function setLoginMessage(message, isError=false) { const el=document.getElementById('loginMessage'); if(el){el.textContent=message;el.className='text-center text-xs '+(isError?'text-rose-600':'text-slate-500');} }
+    function saveLoginSettings() {
+      const url=safeStr(document.getElementById('loginWebAppUrl')?.value);
+      const client=safeStr(document.getElementById('oauthClientIdInput')?.value);
+      if(!/^https:\/\/script\.google\.com\/.+\/exec(?:\?.*)?$/.test(url)){setLoginMessage('URL Apps Script harus berupa URL deployment /exec.',true);return;}
+      if(!/^[^\s]+\.apps\.googleusercontent\.com$/.test(client)){setLoginMessage('Google OAuth Client ID tidak valid.',true);return;}
+      currentWebAppUrl=url;localStorage.setItem(STORAGE_KEYS.WEBAPP_URL,url);localStorage.setItem(STORAGE_KEYS.OAUTH_CLIENT_ID,client);
+      const u=document.getElementById('webAppUrlInput');if(u)u.value=url;
+      initializeGoogleSignIn(); loadBridgeFrame(); setLoginMessage('Konfigurasi tersimpan. Silakan masuk dengan Google.');
+    }
+    function loadBridgeFrame() {
+      if(!currentWebAppUrl)return; const frame=document.getElementById('kpiBridgeFrame');
+      const wanted=currentWebAppUrl+'?action=bridge';
+      if(frame && frame.src!==wanted){bridgeReady=false;frame.src=wanted;}
+    }
+    function initializeGoogleSignIn() {
+      const client=localStorage.getItem(STORAGE_KEYS.OAUTH_CLIENT_ID)||'';
+      if(!client || !window.google || !google.accounts || !google.accounts.id)return false;
+      google.accounts.id.initialize({client_id:client,callback:handleGoogleCredential,auto_select:false,cancel_on_tap_outside:true});
+      const holder=document.getElementById('googleSignInButton');if(holder){holder.innerHTML='';google.accounts.id.renderButton(holder,{theme:'outline',size:'large',shape:'pill',text:'signin_with',width:280,locale:'id'});}
+      return true;
+    }
+    async function handleGoogleCredential(response) {
+      try {
+        if(!response || !response.credential)throw new Error('Google tidak mengirim ID Token.');
+        googleIdToken=response.credential;setLoginMessage('Memverifikasi akun Google...');
+        const result=await bridgeRequest({action:'auth_login',id_token:googleIdToken});
+        if(!result || result.status!=='ok')throw new Error(result?.message||'Login ditolak.');
+        currentUser=result.user||null;
+        const data=await bridgeRequest({action:'read_all',id_token:googleIdToken});applyServerData(data);
+        isLiveConnected=true;document.getElementById('loginGate').classList.add('hidden');
+        applyRoleAccess();populateAllDropdowns();renderAll();renderConnPanel();
+        showToast('Login berhasil: '+(currentUser?.name||currentUser?.email||'Pengguna'), 'success');
+      } catch(err) { googleIdToken='';currentUser=null;setLoginMessage(err.message||String(err),true); }
+    }
+    function applyRoleAccess() {
+      const driver=currentUser?.role==='SUPIR';const tab=document.getElementById('tabBtn-trip');
+      if(tab)tab.classList.toggle('hidden',driver);
+      const title=document.getElementById('globalConnBadge');
+      if(title && currentUser)title.title=(currentUser.name||currentUser.email)+' · '+currentUser.role;
+      if(driver && currentMainTab==='trip')switchMainTab('dashboard');
+    }
+    function logoutKpi() {googleIdToken='';currentUser=null;isLiveConnected=false;document.getElementById('loginGate').classList.remove('hidden');setLoginMessage('Anda sudah keluar. Silakan masuk kembali.');}
+    function bridgeRequest(payload, timeoutMs=30000) {
+      return new Promise((resolve,reject)=>{
+        if(!currentWebAppUrl){reject(new Error('URL Apps Script belum diatur.'));return;}
+        const frame=document.getElementById('kpiBridgeFrame');if(!frame){reject(new Error('Frame penghubung tidak ditemukan.'));return;}
+        loadBridgeFrame();const id='req_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+        const timer=setTimeout(()=>{bridgeRequests.delete(id);reject(new Error('Waktu tunggu jembatan Apps Script habis. Periksa deployment /action=bridge.'));},timeoutMs);
+        bridgeRequests.set(id,{resolve,reject,timer});
+        const send=()=>{try{frame.contentWindow.postMessage({type:'KPI_DRIVER_REQUEST',requestId:id,payload:payload},'*');}catch(e){clearTimeout(timer);bridgeRequests.delete(id);reject(e);}};
+        if(bridgeReady)send();else bridgeWaiters.push(send);
       });
     }
-    async function postNoCors(url, payload) { await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) }); }
+    window.addEventListener('message',function(ev){
+      if(ev.source!==document.getElementById('kpiBridgeFrame')?.contentWindow||!ev.data)return;
+      if(ev.data.type==='KPI_DRIVER_BRIDGE_READY'){bridgeReady=true;const q=bridgeWaiters.splice(0);q.forEach(fn=>fn());return;}
+      if(ev.data.type==='KPI_DRIVER_RESPONSE'){const p=bridgeRequests.get(ev.data.requestId);if(!p)return;clearTimeout(p.timer);bridgeRequests.delete(ev.data.requestId);p.resolve(ev.data.data);}
+    });
     function applyServerData(data) {
-      if (!data || data.status !== 'ok') throw new Error(data && data.message ? data.message : 'Respons tidak valid');
-      if (Array.isArray(data.trips)) allTrips = data.trips.map(normalizeTripRecord).filter(Boolean);
-      if (Array.isArray(data.logs)) allLocationLogs = data.logs.map(normalizeLogRecord).filter(Boolean);
-      if (Array.isArray(data.drivers) && data.drivers.length) MASTER_DRIVERS = data.drivers.map(normalizeDriverRecord).filter(Boolean);
-      if (Array.isArray(data.routes) && data.routes.length) MASTER_RUTE_SLA = data.routes.map(normalizeRouteRecord).filter(Boolean);
-      if (Array.isArray(data.clients) && data.clients.length) MASTER_CLIENTS = data.clients;
-      // FIX 3: sinkronkan MASTER_HUBS & MASTER_DESTINATIONS dari data Sheet
-      if (Array.isArray(data.route_hubs) && data.route_hubs.length) MASTER_HUBS = data.route_hubs;
-      if (Array.isArray(data.route_destinations) && data.route_destinations.length) MASTER_DESTINATIONS = data.route_destinations;
-      persist();
+      if(!data || data.status!=='ok')throw new Error(data?.message||'Respons server tidak valid.');
+      if(Array.isArray(data.trips))allTrips=data.trips.map(normalizeTripRecord).filter(Boolean);
+      if(Array.isArray(data.logs))allLocationLogs=data.logs.map(normalizeLogRecord).filter(Boolean);
+      if(Array.isArray(data.drivers))MASTER_DRIVERS=data.drivers.map(normalizeDriverRecord).filter(Boolean);
+      if(Array.isArray(data.routes))MASTER_RUTE_SLA=data.routes.map(normalizeRouteRecord).filter(Boolean);
+      if(Array.isArray(data.clients)&&data.clients.length)MASTER_CLIENTS=data.clients;
+      if(Array.isArray(data.route_hubs))MASTER_HUBS=data.route_hubs;if(Array.isArray(data.route_destinations))MASTER_DESTINATIONS=data.route_destinations;
+      if(data.current_user)currentUser=data.current_user;persist();
     }
     async function syncFromGoogleSheet(showToastOnSuccess=true) {
-      if (!currentWebAppUrl) { showToast('URL Apps Script belum diatur. Menampilkan snapshot lokal.', 'warn'); return; }
-      if (syncing) return; syncing = true;
-      const btns = document.querySelectorAll('[onclick*="syncFromGoogleSheet"]');
-      btns.forEach(b => setButtonLoading(b, true, 'Sinkron...'));
-      try {
-        const data = await jsonpRequest(currentWebAppUrl, { action: 'read_all', api_key: currentApiKey || '' });
-        applyServerData(data); isLiveConnected = true; updateConnBadge(true); populateAllDropdowns(); renderAll();
-        if (showToastOnSuccess) showToast('Data berhasil disinkronkan dari Google Sheet.', 'success');
-      } catch (e) {
-        console.error(e); isLiveConnected = false; updateConnBadge(false);
-        showToast('Gagal sinkron: ' + e.message, 'error', 5000);
-      } finally { syncing = false; btns.forEach(b => setButtonLoading(b, false)); }
+      if(!googleIdToken){document.getElementById('loginGate')?.classList.remove('hidden');setLoginMessage('Silakan login Google sebelum menyinkronkan data.');return;}
+      if(syncing)return;syncing=true;const btns=document.querySelectorAll('[onclick*=\"syncFromGoogleSheet\"]');btns.forEach(b=>setButtonLoading(b,true,'Sinkron...'));
+      try{const data=await bridgeRequest({action:'read_all',id_token:googleIdToken});applyServerData(data);isLiveConnected=true;applyRoleAccess();populateAllDropdowns();renderAll();if(showToastOnSuccess)showToast('Data berhasil disinkronkan dari Google Sheet.','success');}
+      catch(e){isLiveConnected=false;showToast('Gagal sinkron: '+e.message,'error',6000);if(/token|login|akun|akses/i.test(e.message))logoutKpi();}
+      finally{syncing=false;btns.forEach(b=>setButtonLoading(b,false));renderConnPanel();}
     }
     async function sendToServer(payload) {
-      if (!currentWebAppUrl) return { status:'local', message:'Tersimpan lokal (belum terhubung Apps Script)' };
-      payload.api_key = currentApiKey || '';
-      await postNoCors(currentWebAppUrl, payload);
-      await new Promise(r => setTimeout(r, 1200));
-      try {
-        const data = await jsonpRequest(currentWebAppUrl, { action: 'read_all', api_key: currentApiKey || '' });
-        applyServerData(data); renderAll(); populateAllDropdowns();
-        return { status: 'ok', message: 'Tersimpan ke Google Sheet' };
-      } catch (e) { return { status: 'ok_local_warn', message: 'Terkirim (verifikasi manual disarankan): ' + e.message }; }
+      if(!googleIdToken)throw new Error('Sesi login tidak ditemukan. Silakan login Google kembali.');
+      const response=await bridgeRequest({...payload,id_token:googleIdToken});
+      if(!response || response.status!=='ok')throw new Error(response?.message||'Server gagal memproses permintaan.');
+      if(payload.action!=='auth_login'){const fresh=await bridgeRequest({action:'read_all',id_token:googleIdToken});applyServerData(fresh);renderAll();populateAllDropdowns();}
+      return response;
     }
 
     function switchMainTab(tab) {
@@ -2125,37 +2175,7 @@
       setButtonLoading(btn, true, 'Menyimpan...');
       try {
         let result;
-        if (!currentWebAppUrl) {
-          allLocationLogs.unshift(normalizeLogRecord({ no_po: currentLokasiTrip.noPO, nama_supir: currentLokasiTrip.supir, waktu_lapor: waktu, status_kepatuhan: status, keterangan: ket }));
-          persist();
-          result = { status: 'local', message: 'Tersimpan lokal (belum terhubung Apps Script)' };
-        } else {
-          try {
-            const resp = await jsonpRequest(currentWebAppUrl, {
-              action: 'log_location',
-              no_po: currentLokasiTrip.noPO,
-              waktu_lapor: waktu,
-              keterangan: ket,
-              api_key: currentApiKey || ''
-            });
-            if (resp && resp.status === 'ok') {
-              result = { status: 'ok', message: resp.message || 'Log lokasi tersimpan.' };
-              try {
-                const full = await jsonpRequest(currentWebAppUrl, { action: 'read_all', api_key: currentApiKey || '' });
-                if (full && full.status === 'ok') applyServerData(full);
-              } catch (e2) { console.warn('Refresh setelah simpan gagal:', e2); }
-            } else {
-              result = { status: 'error', message: (resp && resp.message) || 'Gagal menyimpan (respons server tidak valid)' };
-            }
-          } catch (e) {
-            result = { status: 'error', message: 'Koneksi gagal: ' + e.message };
-          }
-        }
-
-        if (result.status === 'error') {
-          showToast('❌ ' + result.message, 'error', 6000);
-          return;
-        }
+        result = await sendToServer({action:'log_location',no_po:currentLokasiTrip.noPO,waktu_lapor:waktu,keterangan:ket});
         sessionLogs.unshift({ ts: new Date().toISOString(), sheet: 'Log_Update_Lokasi_6_Jam', noPO: currentLokasiTrip.noPO, supir: currentLokasiTrip.supir, summary: `${waktu} — ${ket} (${status})`, status: result.status === 'ok' ? 'Terkirim' : 'Tersimpan Lokal' });
         persist(); renderSessionLogs();
         showToast(result.message || 'Log lokasi tersimpan.', 'success');
@@ -2178,34 +2198,26 @@
     }
 
     function renderConnPanel() {
-      const urlInput = document.getElementById('webAppUrlInput'); const keyInput = document.getElementById('apiKeyInput');
-      if (urlInput) urlInput.value = currentWebAppUrl; if (keyInput) keyInput.value = currentApiKey;
-      updateConnBadge(isLiveConnected);
-      const pill = document.getElementById('connPanelStatusPill');
-      if (pill) { pill.textContent = isLiveConnected ? 'Status: Terhubung Apps Script' : 'Status: Mode Snapshot Lokal'; pill.className = `self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-bold ${isLiveConnected ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`; }
-      const detail = document.getElementById('connDetailMsg');
-      if (detail) detail.textContent = isLiveConnected ? `URL tersimpan. ${currentWebAppUrl.slice(0, 60)}…` : 'Aplikasi berjalan dengan data snapshot lokal. Tempel URL Apps Script /exec untuk sinkronisasi live.';
+      const urlInput=document.getElementById('webAppUrlInput');if(urlInput)urlInput.value=currentWebAppUrl;
+      updateConnBadge(isLiveConnected);const pill=document.getElementById('connPanelStatusPill');
+      if(pill){pill.textContent=isLiveConnected?'Status: Terhubung · '+(currentUser?.role||'AKUN'):'Status: Menunggu login Google';pill.className='self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-bold '+(isLiveConnected?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800');}
+      const detail=document.getElementById('connDetailMsg');if(detail)detail.textContent=isLiveConnected?'Terhubung melalui HTML Service Bridge dan Google ID Token.':'Masukkan URL Web App dan Client ID pada layar login, kemudian masuk dengan Google.';
     }
     function updateConnBadge(live) {
-      const b = document.getElementById('globalConnBadge'); if (!b) return;
-      if (live) { b.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'; b.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>Terhubung Live (${allTrips.length} Trip)`; }
-      else { b.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30'; b.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>Mode Snapshot Lokal (${allTrips.length} Trip)`; }
+      const b=document.getElementById('globalConnBadge');if(!b)return;
+      if(live){b.className='inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';b.innerHTML=`<span class="w-2 h-2 rounded-full bg-emerald-400"></span>${escapeHtml(currentUser?.role||'Live')} · ${allTrips.length} Trip`;}
+      else{b.className='inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30';b.innerHTML='<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>Belum Login';}
     }
     function saveAndSyncWebAppUrl() {
-      const url = safeStr(document.getElementById('webAppUrlInput')?.value); const key = safeStr(document.getElementById('apiKeyInput')?.value);
-      if (!url) { showToast('URL Apps Script kosong.', 'error'); return; }
-      if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(url)) { if (!confirmAction('URL tidak sesuai pola /exec. Tetap simpan?')) return; }
-      currentWebAppUrl = url; currentApiKey = key;
-      localStorage.setItem(STORAGE_KEYS.WEBAPP_URL, url); localStorage.setItem(STORAGE_KEYS.API_KEY, key);
-      showToast('URL tersimpan. Sinkronisasi...', 'info'); syncFromGoogleSheet(true);
+      const url=safeStr(document.getElementById('webAppUrlInput')?.value);if(!/^https:\/\/script\.google\.com\/.+\/exec(?:\?.*)?$/.test(url)){showToast('URL Apps Script harus berupa URL /exec.','error');return;}
+      currentWebAppUrl=url;localStorage.setItem(STORAGE_KEYS.WEBAPP_URL,url);const li=document.getElementById('loginWebAppUrl');if(li)li.value=url;loadBridgeFrame();
+      showToast('URL tersimpan. Silakan login Google melalui layar masuk.','success');document.getElementById('loginGate')?.classList.remove('hidden');
     }
     async function testAppsScriptConnection() {
-      const url = safeStr(document.getElementById('webAppUrlInput')?.value); const key = safeStr(document.getElementById('apiKeyInput')?.value);
-      if (!url) { showToast('Masukkan URL dulu.', 'error'); return; }
-      try {
-        const data = await jsonpRequest(url, { action: 'ping', api_key: key });
-        if (data && data.status === 'ok') showToast('Koneksi OK: ' + (data.message || data.timestamp), 'success'); else showToast('Respons tidak valid.', 'error');
-      } catch (e) { showToast('Gagal uji koneksi: ' + e.message, 'error', 5000); }
+      const url=safeStr(document.getElementById('webAppUrlInput')?.value);if(!url){showToast('Masukkan URL dulu.','error');return;}
+      currentWebAppUrl=url;localStorage.setItem(STORAGE_KEYS.WEBAPP_URL,url);loadBridgeFrame();
+      try{const data=await bridgeRequest({action:'ping'});if(data?.status==='ok')showToast('Koneksi OK: '+data.message,'success');else showToast(data?.message||'Respons tidak valid.','error');}
+      catch(e){showToast('Gagal uji koneksi: '+e.message,'error',6000);}
     }
     function resetToDefaultSnapshot() {
       if (!confirmAction('Reset semua data ke snapshot bawaan? Data lokal akan ditimpa.')) return;
@@ -2373,9 +2385,11 @@
     function renderAll() { updateConnBadge(isLiveConnected); updateKPICards(); switchDashSubView(currentDashSubView); renderCeklisWAG(); renderSessionLogs(); }
     function bindGlobalEvents() { const dInp = document.getElementById('monitorDateInput'); if (dInp && !dInp.value) dInp.value = new Date().toISOString().slice(0,10); }
     function init() {
-      loadFromStorage(); populateAllDropdowns(); bindGlobalEvents(); renderAll(); switchMainTab('dashboard');
-      if (currentWebAppUrl) setTimeout(() => syncFromGoogleSheet(false), 600);
-      showToast('Sistem siap. Mode ' + (isLiveConnected ? 'Live' : 'Snapshot Lokal') + '.', 'info', 2500);
+      loadFromStorage();populateAllDropdowns();bindGlobalEvents();renderAll();switchMainTab('dashboard');
+      const savedUrl=currentWebAppUrl;const savedClient=localStorage.getItem(STORAGE_KEYS.OAUTH_CLIENT_ID)||'';
+      const a=document.getElementById('loginWebAppUrl');if(a)a.value=savedUrl;const b=document.getElementById('oauthClientIdInput');if(b)b.value=savedClient;
+      loadBridgeFrame();let tries=0;const gisTimer=setInterval(()=>{tries++;if(initializeGoogleSignIn()||tries>30)clearInterval(gisTimer);},300);
+      document.getElementById('loginGate')?.classList.remove('hidden');renderConnPanel();
     }
     document.addEventListener('DOMContentLoaded', init);
   </script>
