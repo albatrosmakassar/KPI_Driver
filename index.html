@@ -901,6 +901,8 @@
     let currentUpdateTrip = null;
     let currentLokasiTrip = null;
     let currentWebAppUrl = '';
+    // Google Identity Services hanya diinisialisasi sekali per pemuatan halaman.
+    let initializedOAuthClientId = '';
     let googleIdToken = '';
     let currentUser = null;
     let bridgeReady = false;
@@ -1066,7 +1068,14 @@
     function initializeGoogleSignIn() {
       const client=localStorage.getItem(STORAGE_KEYS.OAUTH_CLIENT_ID)||'';
       if(!client || !window.google || !google.accounts || !google.accounts.id)return false;
+      // Jangan panggil initialize() lagi jika instance dengan Client ID yang sama sudah aktif.
+      if (initializedOAuthClientId) {
+        if (initializedOAuthClientId === client) return true;
+        setLoginMessage('Client ID berubah. Muat ulang halaman untuk menerapkan konfigurasi Google yang baru.', true);
+        return false;
+      }
       google.accounts.id.initialize({client_id:client,callback:handleGoogleCredential,auto_select:false,cancel_on_tap_outside:true});
+      initializedOAuthClientId = client;
       const holder=document.getElementById('googleSignInButton');if(holder){holder.innerHTML='';google.accounts.id.renderButton(holder,{theme:'outline',size:'large',shape:'pill',text:'signin_with',width:280,locale:'id'});}
       return true;
     }
