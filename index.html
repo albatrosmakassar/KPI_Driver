@@ -1168,6 +1168,28 @@
       setLoginMessage('Anda sudah keluar. Silakan masuk kembali.');
     }
 
+    // Apps Script HTML Service dapat membuat iframe sandbox bersarang.
+    // Kirim pesan ke frame endpoint dan seluruh frame turunannya agar
+    // listener Bridge di googleusercontent menerima permintaan dari halaman utama.
+    function postBridgeMessageToFrameTree(targetWindow, message, depth = 0, visited = []) {
+      if (!targetWindow || depth > 6 || visited.indexOf(targetWindow) !== -1) return;
+      visited.push(targetWindow);
+
+      try {
+        targetWindow.postMessage(message, '*');
+      } catch (err) {
+        console.warn('Tidak dapat mengirim pesan ke frame Bridge:', err);
+      }
+
+      let childCount = 0;
+      try { childCount = targetWindow.frames.length; } catch (ignore) {}
+      for (let i = 0; i < childCount; i++) {
+        try {
+          postBridgeMessageToFrameTree(targetWindow.frames[i], message, depth + 1, visited);
+        } catch (ignore) {}
+      }
+    }
+
     function bridgeRequest(payload, timeoutMs = 30000) {
       return new Promise((resolve, reject) => {
         if (!currentWebAppUrl) {
@@ -1195,11 +1217,11 @@
           try {
             // Target origin '*' diperlukan karena URL /exec dialihkan Google ke host googleusercontent dinamis.
             // Backend memvalidasi origin GitHub dan frontend memvalidasi source iframe.
-            frame.contentWindow.postMessage({
+            postBridgeMessageToFrameTree(frame.contentWindow, {
               type: 'KPI_DRIVER_REQUEST',
               requestId: id,
               payload: payload
-            }, '*');
+            });
           } catch (err) {
             clearTimeout(timer);
             bridgeRequests.delete(id);
