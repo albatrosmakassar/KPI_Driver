@@ -906,6 +906,8 @@
     let googleIdToken = '';
     let currentUser = null;
     let bridgeReady = false;
+    let bridgeWindow = null;
+    let bridgeNonce = "";
     let bridgeWaiters = [];
     let bridgeRequests = new Map();
     let syncing = false;
@@ -1067,11 +1069,18 @@
 
       const bridgeUrl = new URL(currentWebAppUrl);
       bridgeUrl.searchParams.set('action', 'bridge');
+      if (!bridgeNonce) {
+        const bytes = new Uint8Array(24);
+        if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+        else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+        bridgeNonce = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      }
+      bridgeUrl.searchParams.set('bridge_nonce', bridgeNonce);
       const wanted = bridgeUrl.toString();
 
       if (frame.src !== wanted) {
         bridgeReady = false;
-        // Jangan mengubah antrean request; kirim setelah Bridge mengumumkan READY.
+        bridgeWindow = null;
         frame.src = wanted;
       }
     }
@@ -1168,92 +1177,56 @@
       setLoginMessage('Anda sudah keluar. Silakan masuk kembali.');
     }
 
-    // Apps Script HTML Service dapat membuat iframe sandbox bersarang.
-    // Kirim pesan ke frame endpoint dan seluruh frame turunannya agar
-    // listener Bridge di googleusercontent menerima permintaan dari halaman utama.
-    function postBridgeMessageToFrameTree(targetWindow, message, depth = 0, visited = []) {
-      if (!targetWindow || depth > 6 || visited.indexOf(targetWindow) !== -1) return;
-      visited.push(targetWindow);
-
-      try {
-        targetWindow.postMessage(message, '*');
-      } catch (err) {
-        console.warn('Tidak dapat mengirim pesan ke frame Bridge:', err);
-      }
-
-      let childCount = 0;
-      try { childCount = targetWindow.frames.length; } catch (ignore) {}
-      for (let i = 0; i < childCount; i++) {
-        try {
-          postBridgeMessageToFrameTree(targetWindow.frames[i], message, depth + 1, visited);
-        } catch (ignore) {}
-      }
-    }
-
     function bridgeRequest(payload, timeoutMs = 30000) {
       return new Promise((resolve, reject) => {
         if (!currentWebAppUrl) {
           reject(new Error('URL Apps Script belum diatur.'));
           return;
         }
-
-        const frame = document.getElementById('kpiBridgeFrame');
-        if (!frame || !frame.contentWindow) {
-          reject(new Error('Frame penghubung tidak ditemukan.'));
-          return;
-        }
-
         loadBridgeFrame();
-
         const id = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2);
         const timer = setTimeout(() => {
           bridgeRequests.delete(id);
-          reject(new Error('Bridge tidak merespons. Periksa deployment Apps Script dan izin akses Web App.'));
+          reject(new Error('Bridge tidak merespons. Periksa komunikasi iframe dan deployment Apps Script.'));
         }, timeoutMs);
-
         bridgeRequests.set(id, { resolve, reject, timer });
 
         const send = () => {
           try {
-            // Target origin '*' diperlukan karena URL /exec dialihkan Google ke host googleusercontent dinamis.
-            // Backend memvalidasi origin GitHub dan frontend memvalidasi source iframe.
-            postBridgeMessageToFrameTree(frame.contentWindow, {
+            if (!bridgeWindow) throw new Error('Jendela Bridge belum terhubung.');
+            bridgeWindow.postMessage({
               type: 'KPI_DRIVER_REQUEST',
               requestId: id,
+              nonce: bridgeNonce,
               payload: payload
-            });
+            }, '*'); // Host iframe mengikuti redirect Google ke subdomain googleusercontent dinamis.
           } catch (err) {
             clearTimeout(timer);
             bridgeRequests.delete(id);
             reject(err);
           }
         };
-
-        if (bridgeReady) send();
+        if (bridgeReady && bridgeWindow) send();
         else bridgeWaiters.push(send);
       });
     }
 
     window.addEventListener('message', function(ev) {
-      const frame = document.getElementById('kpiBridgeFrame');
-      if (!frame || !ev.data) return;
+      if (!ev.data || !bridgeNonce || ev.data.nonce !== bridgeNonce) return;
 
-      // HTML Service dapat memakai frame sandbox/perantara. Karena itu ev.source
-      // tidak selalu sama dengan frame.contentWindow; validasi origin dilakukan di bawah.
-      // HTML Service dapat berjalan pada subdomain googleusercontent.com yang berubah-ubah.
+      // HTML Service dapat memakai iframe sandbox bersarang. Simpan WindowProxy
+      // pengirim READY yang sebenarnya, lalu kirim ACK/request ke jendela tersebut.
       let validBridgeOrigin = false;
       try {
         const host = new URL(ev.origin).hostname;
-        validBridgeOrigin =
-          ev.origin === 'https://script.google.com' ||
-          host === 'googleusercontent.com' ||
-          host.endsWith('.googleusercontent.com');
+        validBridgeOrigin = host === 'script.google.com' || host === 'googleusercontent.com' || host.endsWith('.googleusercontent.com');
       } catch (ignore) {}
-
-      if (!validBridgeOrigin) return;
+      if (!validBridgeOrigin || !ev.source || ev.source === window) return;
 
       if (ev.data.type === 'KPI_DRIVER_BRIDGE_READY') {
+        bridgeWindow = ev.source;
         bridgeReady = true;
+        bridgeWindow.postMessage({type:'KPI_DRIVER_BRIDGE_ACK', nonce:bridgeNonce}, ev.origin);
         const pending = bridgeWaiters.splice(0);
         pending.forEach(fn => fn());
         return;
@@ -1262,7 +1235,6 @@
       if (ev.data.type === 'KPI_DRIVER_RESPONSE') {
         const pending = bridgeRequests.get(ev.data.requestId);
         if (!pending) return;
-
         clearTimeout(pending.timer);
         bridgeRequests.delete(ev.data.requestId);
         pending.resolve(ev.data.data);
